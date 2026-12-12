@@ -86,7 +86,18 @@ def page():
 def publish_facebook(row):
     pid, pt = page()
     if row["type"].upper() == "REEL":
-        return call("POST", f"{pid}/videos", pt, FB_API, file_url=row["media_url"], description=row["caption"])["id"]
+        # Facebook Reels API: needs only pages_manage_posts (the /videos edge also needs publish_video).
+        start = call("POST", f"{pid}/video_reels", pt, FB_API, upload_phase="start")
+        req = urllib.request.Request(start["upload_url"], method="POST",
+                                     headers={"Authorization": f"OAuth {pt}", "file_url": row["media_url"]})
+        try:
+            with urllib.request.urlopen(req) as r:
+                json.load(r)
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"reel upload failed: {e.read()[:200]!r}")
+        call("POST", f"{pid}/video_reels", pt, FB_API, upload_phase="finish", video_id=start["video_id"],
+             video_state="PUBLISHED", description=row["caption"])
+        return start["video_id"]
     return call("POST", f"{pid}/photos", pt, FB_API, url=row["media_url"], message=row["caption"])["id"]
 
 
@@ -136,7 +147,9 @@ def check():
         name = call("GET", p[0], p[1], FB_API, fields="name").get("name")
         print(f"OK: Facebook Page '{name}' (id {p[0]}) ready")
         try:
-            exp = call("GET", "debug_token", p[1], FB_API, input_token=p[1])["data"].get("expires_at", 0)
+            info = call("GET", "debug_token", p[1], FB_API, input_token=p[1])["data"]
+            exp = info.get("expires_at", 0)
+            print("facebook token scopes: " + ",".join(info.get("scopes", [])))
             print("facebook token: never expires" if not exp else
                   f"facebook token: EXPIRES {datetime.fromtimestamp(exp, timezone.utc):%Y-%m-%d %H:%M} UTC")
         except RuntimeError as e:
