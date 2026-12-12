@@ -131,6 +131,12 @@ def check():
     if p:
         name = call("GET", p[0], p[1], FB_API, fields="name").get("name")
         print(f"OK: Facebook Page '{name}' (id {p[0]}) ready")
+        try:
+            exp = call("GET", "debug_token", p[1], FB_API, input_token=p[1])["data"].get("expires_at", 0)
+            print("facebook token: never expires" if not exp else
+                  f"facebook token: EXPIRES {datetime.fromtimestamp(exp, timezone.utc):%Y-%m-%d %H:%M} UTC")
+        except RuntimeError as e:
+            print(f"facebook token: expiry unknown ({e})")
     else:
         print("facebook: no Page token yet, Facebook posts are skipped (set FB_PAGE_TOKEN)")
 
