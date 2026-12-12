@@ -12,7 +12,7 @@ Publishes scheduled posts to @indigo__cosmetics through the official Instagram A
 4. Test: Actions tab → *Indigo autopost* → **Run workflow**.
 5. **Every ~60 days:** generate a new token (step 2) and update `IG_TOKEN`.
 
-Facebook Page posting is supported too (`platforms` = `facebook`) but needs a Facebook Page token: set secret/env `IG_API_HOST=graph.facebook.com` and use a Page token in `IG_TOKEN`.
+Every post also goes to the Indigo Facebook Page (`CROSSPOST_FACEBOOK` in the workflow) once the secret `FB_PAGE_TOKEN` holds a Page token with `pages_manage_posts`. Until then Facebook is skipped. A platform is never started more than 24 hours after a row's time, so switching Facebook on later does not re-post old rows.
 
 ## Adding posts
 

@@ -21,6 +21,8 @@ jobs:
     environment: autopost
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main  # latest posts.csv, so a queued run never re-posts a row
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -28,6 +30,9 @@ jobs:
         env:
           IG_USER_ID: ${{ secrets.IG_USER_ID || '17841421560064697' }}  # @indigo__cosmetics
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}  # Indigo Facebook Page token
+          PAGE_ID: ${{ vars.PAGE_ID }}
+          CROSSPOST_FACEBOOK: "true"  # every post also goes to the Facebook Page
           CHECK_ONLY: ${{ inputs.check_only }}
         run: python post.py
       - name: Save status
