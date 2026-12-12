@@ -6,6 +6,7 @@ Env: IG_TOKEN      Instagram token (IG... = Instagram login, EAA... = Facebook l
                    the Page token is fetched with it (needs pages_manage_posts).
      PAGE_ID       optional; looked up from the Page token.
      CROSSPOST_FACEBOOK  "true" = every row also goes to Facebook, whatever `platforms` says.
+     FACEBOOK      "off" = Instagram only; Facebook is never tried.
 CSV columns: time (ISO 8601 with offset), type (IMAGE|REEL), media_url, caption, platforms, status.
 Due rows get published to each wanted platform not yet in status; status records "platform:id"
 per success, or "platform:ERROR <msg>" on failure (retried on the next run).
@@ -38,6 +39,7 @@ FB_API = "https://graph.facebook.com/v23.0"
 CSV_PATH = "posts.csv"
 USER = os.environ.get("IG_USER_ID", "")
 CROSSPOST = os.environ.get("CROSSPOST_FACEBOOK", "").lower() == "true"
+FACEBOOK_OFF = os.environ.get("FACEBOOK", "").lower() == "off"  # brand has no Facebook Page
 MAX_LATE = timedelta(hours=float(os.environ.get("MAX_LATE_HOURS") or 24))
 _page = None  # (page_id, page_token), resolved once
 
@@ -127,8 +129,10 @@ def check():
     find_user()
     info = call("GET", USER, fields="username,media_count")
     print(f"OK: token reaches @{info.get('username')} (id {USER}, {info.get('media_count')} posts) via {HOST}")
-    p = page()
-    if p:
+    p = None if FACEBOOK_OFF else page()
+    if FACEBOOK_OFF:
+        print("facebook: off (Instagram only)")
+    elif p:
         name = call("GET", p[0], p[1], FB_API, fields="name").get("name")
         print(f"OK: Facebook Page '{name}' (id {p[0]}) ready")
         try:
@@ -164,7 +168,7 @@ def main():
         todo = [p for p in wanted if not any(s.startswith(p + ":") for s in done)]
         # Too late to start a platform that was never tried (e.g. Facebook switched on later).
         todo = [p for p in todo if p in tried or now - due <= MAX_LATE]
-        if "facebook" in todo and not page():
+        if "facebook" in todo and (FACEBOOK_OFF or not page()):
             todo.remove("facebook")  # Facebook waits until a Page token is available
         if not todo:
             continue
