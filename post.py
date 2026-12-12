@@ -61,9 +61,18 @@ def page():
     if _page is None:
         pid = os.environ.get("PAGE_ID", "").strip()
         pt = clean(os.environ.get("FB_PAGE_TOKEN"))
-        if not pt and pid and TOKEN.startswith("EA"):
+        if not pt and TOKEN.startswith("EA"):
+            # Facebook-login token: find the Page linked to this Instagram account (or PAGE_ID).
             try:
-                pt = call("GET", pid, TOKEN, FB_API, fields="access_token").get("access_token", "")
+                pages = call("GET", "me/accounts", TOKEN, FB_API,
+                             fields="id,access_token,instagram_business_account")["data"]
+                ig = USER or os.environ.get("IG_USER_ID", "")
+                hit = next((p for p in pages if p["id"] == pid
+                            or (not pid and p.get("instagram_business_account", {}).get("id") == ig)), None)
+                if hit:
+                    pid, pt = hit["id"], hit.get("access_token", "")
+                else:
+                    print(f"facebook: IG_TOKEN sees {len(pages)} Page(s), none linked to this account", file=sys.stderr)
             except RuntimeError as e:
                 print(f"facebook: no Page token from IG_TOKEN ({e})", file=sys.stderr)
         if pt and not pid:
