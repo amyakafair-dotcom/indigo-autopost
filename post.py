@@ -87,9 +87,10 @@ def page():
                              fields="id,name,access_token,instagram_business_account")["data"]
                 ig = USER or os.environ.get("IG_USER_ID", "")
                 hit = next((p for p in pages if p.get("instagram_business_account", {}).get("id") == ig), None)
-                hit = hit or (pages[0] if len(pages) == 1 else None)
-                print(f"facebook: FB_PAGE_TOKEN is a {kind or 'non-Page'} token; it manages {len(pages)} Page(s)"
-                      + (f", using '{hit['name']}'" if hit else ""), file=sys.stderr)
+                names = ", ".join(p.get("name", "?") for p in pages) or "none"
+                print(f"facebook: FB_PAGE_TOKEN is a {kind or 'non-Page'} token; Pages it manages: {names}; "
+                      + (f"using '{hit['name']}' (linked to this Instagram)" if hit
+                         else "none is linked to this Instagram account, so Facebook is skipped"), file=sys.stderr)
                 pid, pt = (hit["id"], hit.get("access_token", "")) if hit else ("", "")
         _page = (pid, pt) if pt and pid else False
     return _page or None
