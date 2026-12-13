@@ -78,7 +78,19 @@ def page():
             except RuntimeError as e:
                 print(f"facebook: no Page token from IG_TOKEN ({e})", file=sys.stderr)
         if pt and not pid:
-            pid = call("GET", "me", pt, FB_API, fields="id")["id"]
+            # FB_PAGE_TOKEN may hold a user token by mistake: then use it to find the Page and its token.
+            kind = call("GET", "debug_token", pt, FB_API, input_token=pt)["data"].get("type", "")
+            if kind == "PAGE":
+                pid = call("GET", "me", pt, FB_API, fields="id")["id"]
+            else:
+                pages = call("GET", "me/accounts", pt, FB_API,
+                             fields="id,name,access_token,instagram_business_account")["data"]
+                ig = USER or os.environ.get("IG_USER_ID", "")
+                hit = next((p for p in pages if p.get("instagram_business_account", {}).get("id") == ig), None)
+                hit = hit or (pages[0] if len(pages) == 1 else None)
+                print(f"facebook: FB_PAGE_TOKEN is a {kind or 'non-Page'} token; it manages {len(pages)} Page(s)"
+                      + (f", using '{hit['name']}'" if hit else ""), file=sys.stderr)
+                pid, pt = (hit["id"], hit.get("access_token", "")) if hit else ("", "")
         _page = (pid, pt) if pt and pid else False
     return _page or None
 
@@ -146,12 +158,6 @@ def check():
     elif p:
         name = call("GET", p[0], p[1], FB_API, fields="name").get("name")
         print(f"OK: Facebook Page '{name}' (id {p[0]}) ready")
-        for path, kw in [(p[0], {"fields": "id,name,category,tasks"}), (f"{p[0]}/video_reels", {"limit": 1}),
-                         (f"{p[0]}/videos", {"limit": 1}), ("me", {"fields": "id,name"})]:
-            try:
-                print(f"facebook read {path.split('/')[-1]}: {json.dumps(call('GET', path, p[1], FB_API, **kw))[:300]}")
-            except RuntimeError as e:
-                print(f"facebook read {path.split('/')[-1]}: ERROR {e}")
         try:
             info = call("GET", "debug_token", p[1], FB_API, input_token=p[1])["data"]
             exp = info.get("expires_at", 0)
