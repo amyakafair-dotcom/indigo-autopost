@@ -31,7 +31,7 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID || '17841421560064697' }}  # @indigo__cosmetics
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}  # Indigo Facebook Page token
-          PAGE_ID: ${{ vars.PAGE_ID }}
+          PAGE_ID: ${{ vars.PAGE_ID || '1516231928232345' }}
           CROSSPOST_FACEBOOK: "true"  # every post also goes to the Facebook Page
           CHECK_ONLY: ${{ inputs.check_only }}
         run: python post.py
