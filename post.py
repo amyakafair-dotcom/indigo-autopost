@@ -77,21 +77,21 @@ def page():
                     print(f"facebook: IG_TOKEN sees {len(pages)} Page(s), none linked to this account", file=sys.stderr)
             except RuntimeError as e:
                 print(f"facebook: no Page token from IG_TOKEN ({e})", file=sys.stderr)
-        if pt and not pid:
-            # FB_PAGE_TOKEN may hold a user token by mistake: then use it to find the Page and its token.
-            kind = call("GET", "debug_token", pt, FB_API, input_token=pt)["data"].get("type", "")
-            if kind == "PAGE":
-                pid = call("GET", "me", pt, FB_API, fields="id")["id"]
-            else:
-                pages = call("GET", "me/accounts", pt, FB_API,
-                             fields="id,name,access_token,instagram_business_account")["data"]
-                ig = USER or os.environ.get("IG_USER_ID", "")
-                hit = next((p for p in pages if p.get("instagram_business_account", {}).get("id") == ig), None)
-                names = ", ".join(p.get("name", "?") for p in pages) or "none"
-                print(f"facebook: FB_PAGE_TOKEN is a {kind or 'non-Page'} token; Pages it manages: {names}; "
-                      + (f"using '{hit['name']}' (linked to this Instagram)" if hit
-                         else "none is linked to this Instagram account, so Facebook is skipped"), file=sys.stderr)
-                pid, pt = (hit["id"], hit.get("access_token", "")) if hit else ("", "")
+        kind = call("GET", "debug_token", pt, FB_API, input_token=pt)["data"].get("type", "") if pt else ""
+        if pt and kind == "PAGE":
+            pid = pid or call("GET", "me", pt, FB_API, fields="id")["id"]
+        elif pt:
+            # FB_PAGE_TOKEN holds a user token: use it to find the Page (PAGE_ID, or the one linked to Instagram).
+            pages = call("GET", "me/accounts", pt, FB_API,
+                         fields="id,name,access_token,instagram_business_account")["data"]
+            ig = USER or os.environ.get("IG_USER_ID", "")
+            hit = next((p for p in pages if p["id"] == pid
+                        or (not pid and p.get("instagram_business_account", {}).get("id") == ig)), None)
+            names = ", ".join(p.get("name", "?") for p in pages) or "none"
+            print(f"facebook: FB_PAGE_TOKEN is a {kind or 'non-Page'} token; Pages it manages: {names}; "
+                  + (f"using '{hit['name']}'" if hit
+                     else "none matches PAGE_ID or is linked to this Instagram account, so Facebook is skipped"), file=sys.stderr)
+            pid, pt = (hit["id"], hit.get("access_token", "")) if hit else ("", "")
         _page = (pid, pt) if pt and pid else False
     return _page or None
 
