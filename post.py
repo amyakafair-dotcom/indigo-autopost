@@ -146,6 +146,12 @@ def check():
     elif p:
         name = call("GET", p[0], p[1], FB_API, fields="name").get("name")
         print(f"OK: Facebook Page '{name}' (id {p[0]}) ready")
+        for path, kw in [(p[0], {"fields": "id,name,category,tasks"}), (f"{p[0]}/video_reels", {"limit": 1}),
+                         (f"{p[0]}/videos", {"limit": 1}), ("me", {"fields": "id,name"})]:
+            try:
+                print(f"facebook read {path.split('/')[-1]}: {json.dumps(call('GET', path, p[1], FB_API, **kw))[:300]}")
+            except RuntimeError as e:
+                print(f"facebook read {path.split('/')[-1]}: ERROR {e}")
         try:
             info = call("GET", "debug_token", p[1], FB_API, input_token=p[1])["data"]
             exp = info.get("expires_at", 0)
