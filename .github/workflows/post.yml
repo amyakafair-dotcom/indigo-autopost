@@ -2,7 +2,8 @@ name: Indigo autopost
 
 on:
   schedule:
-    - cron: "7 * * * *"  # hourly
+    - cron: "7 * * * *"     # hourly (GitHub often skips these)
+    - cron: "41 */3 * * *"  # extra chances off the top of the hour
   workflow_dispatch:
     inputs:
       check_only:
@@ -19,6 +20,7 @@ jobs:
   post:
     runs-on: ubuntu-latest
     environment: autopost
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,17 +28,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Publish due posts
+      - name: Publish due posts, then wait for the next ones
         env:
           IG_USER_ID: ${{ secrets.IG_USER_ID || '17841421560064697' }}  # @indigo__cosmetics
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           FACEBOOK: "off"  # Indigo posts to Instagram only
           CHECK_ONLY: ${{ inputs.check_only }}
-        run: python post.py
-      - name: Save status
-        if: always()
+          WAIT_MINUTES: "320"  # GitHub's schedule runs hours late, so a run stays up to post rows due soon
         run: |
           git config user.name "autopost-bot"
           git config user.email "autopost-bot@users.noreply.github.com"
+          end=$(( $(date +%s) + WAIT_MINUTES * 60 ))
+          rc=0
+          while :; do
+            git pull -q --rebase origin main
+            python post.py || rc=1
+            git add posts.csv
+            git diff --cached --quiet || { git commit -qm "Update post status" && git pull -q --rebase origin main && git push -q origin HEAD:main; }
+            [ "$CHECK_ONLY" = "true" ] && break
+            next=$(python next_due.py)
+            { [ -n "$next" ] && [ "$next" -le "$end" ]; } || break
+            echo "waiting for the row due at $(date -u -d @"$next")"
+            sleep $(( next - $(date +%s) + 20 ))
+          done
+          exit $rc
+      - name: Save status
+        if: always()
+        run: |
           git add posts.csv
-          git diff --cached --quiet || (git commit -m "Update post status" && git push)
+          git diff --cached --quiet || (git commit -m "Update post status" && git pull --rebase origin main && git push origin HEAD:main)
