@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write  # GitHub OIDC token proves to the media-link function that this repo is asking
 
 concurrency: autopost
 
@@ -33,6 +34,7 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID || '17841421560064697' }}  # @indigo__cosmetics
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           FACEBOOK: "off"  # Indigo posts to Instagram only
+          MEDIA_FN: https://yytjcxfmswayidjhgdse.supabase.co/functions/v1/media-link  # private media links
           CHECK_ONLY: ${{ inputs.check_only }}
           WAIT_MINUTES: "320"  # GitHub's schedule runs hours late, so a run stays up to post rows due soon
         run: |

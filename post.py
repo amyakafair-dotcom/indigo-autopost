@@ -42,6 +42,32 @@ CROSSPOST = os.environ.get("CROSSPOST_FACEBOOK", "").lower() == "true"
 FACEBOOK_OFF = os.environ.get("FACEBOOK", "").lower() == "off"  # brand has no Facebook Page
 MAX_LATE = timedelta(hours=float(os.environ.get("MAX_LATE_HOURS") or 24))
 _page = None  # (page_id, page_token), resolved once
+# Private repo: raw.githubusercontent links don't work for Instagram, so local media files are uploaded to
+# private Supabase storage and posted with a short-lived signed link (see media-link edge function).
+MEDIA_FN = os.environ.get("MEDIA_FN", "")
+RAW = f"https://raw.githubusercontent.com/{os.environ.get('GITHUB_REPOSITORY', '')}/main/"
+_links = {}
+
+
+def media_url(url):
+    if not (MEDIA_FN and url.startswith(RAW)):
+        return url
+    if url not in _links:
+        req = urllib.request.Request(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=autopost-media",
+                                     headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+        with urllib.request.urlopen(req) as r:
+            oidc = json.load(r)["value"]
+        path = url[len(RAW):]
+        kind = "video/mp4" if path.endswith(".mp4") else "image/png" if path.endswith(".png") else "image/jpeg"
+        with open(path, "rb") as f:
+            req = urllib.request.Request(f"{MEDIA_FN}?name={urllib.parse.quote(path.replace('/', '__'))}", data=f.read(),
+                                         method="POST", headers={"Authorization": f"Bearer {oidc}", "Content-Type": kind})
+        try:
+            with urllib.request.urlopen(req) as r:
+                _links[url] = json.load(r)["url"]
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"media upload failed: {e.code} {e.read()[:200]!r}")
+    return _links[url]
 
 
 def call(method, path, token=None, api=None, **params):
@@ -153,6 +179,12 @@ def check():
     find_user()
     info = call("GET", USER, fields="username,media_count")
     print(f"OK: token reaches @{info.get('username')} (id {USER}, {info.get('media_count')} posts) via {HOST}")
+    if MEDIA_FN:
+        with open(CSV_PATH, newline="", encoding="utf-8") as f:
+            first = next((r["media_url"] for r in csv.DictReader(f) if r["media_url"].startswith(RAW)), None)
+        if first:
+            with urllib.request.urlopen(media_url(first)) as r:
+                print(f"OK: private media link works ({r.status}, {first[len(RAW):]})")
     p = None if FACEBOOK_OFF else page()
     if FACEBOOK_OFF:
         print("facebook: off (Instagram only)")
@@ -205,7 +237,7 @@ def main():
         errors = []
         for platform in todo:
             try:
-                post_id = publishers[platform](row)
+                post_id = publishers[platform]({**row, "media_url": media_url(row["media_url"])})
                 done.append(f"{platform}:{post_id}")
                 print(f"posted {row['time']} {platform} -> {post_id}")
             except Exception as e:
