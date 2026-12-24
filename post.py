@@ -143,18 +143,18 @@ def publish_facebook(row):
 def publish_instagram(row):
     if row["type"].upper() == "REEL":
         c = call("POST", f"{USER}/media", media_type="REELS", video_url=row["media_url"], caption=row["caption"])
-        # Video needs processing before publish.
-        for _ in range(60):
-            status = call("GET", c["id"], fields="status_code")["status_code"]
-            if status == "FINISHED":
-                break
-            if status == "ERROR":
-                raise RuntimeError("video processing failed")
-            time.sleep(10)
-        else:
-            raise RuntimeError("video processing timed out")
     else:
         c = call("POST", f"{USER}/media", image_url=row["media_url"], caption=row["caption"])
+    # Media needs processing before publish; images too, or publish fails with "Media ID is not available".
+    for _ in range(60):
+        status = call("GET", c["id"], fields="status_code")["status_code"]
+        if status == "FINISHED":
+            break
+        if status == "ERROR":
+            raise RuntimeError("media processing failed")
+        time.sleep(10)
+    else:
+        raise RuntimeError("media processing timed out")
     return call("POST", f"{USER}/media_publish", creation_id=c["id"])["id"]
 
 
